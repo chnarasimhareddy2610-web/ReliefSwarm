@@ -1,46 +1,59 @@
 import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { buildScene, prefersReducedMotion, type Scene, type SceneInput } from './scene';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useChaos } from '../../lib/chaos';
+import { buildScene, prefersReducedMotion, STRIKE_GLOW, type LngLat, type Scene, type SceneInput } from './scene';
 
 /** Keyless dark vector basemap (OpenFreeMap, OpenMapTiles schema, © OpenStreetMap contributors). */
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 const FONT = ['Noto Sans Regular'];
 const PITCH = 58;
-const SOURCES = ['pillars', 'points', 'roads', 'routes', 'vehicles'] as const;
+const SOURCES = ['domes', 'pillars', 'points', 'roads', 'routes', 'arcs', 'vehicles', 'strikes'] as const;
+const TRAIL_POINTS = 18;
 
 export interface Map3DProps extends SceneInput {
   height: number;
   onSelect?: (siteId: string) => void;
+  /** Clicking a vehicle selects it (and the caller may follow it). */
+  onSelectVehicle?: (vehicleId: string | null) => void;
+  /** Chase cam: the camera follows this vehicle as it moves. */
+  followVehicleId?: string | null;
+  /** Floating card shown while following, e.g. cargo and ETA. */
+  hud?: ReactNode;
   /** Called when the basemap cannot load (offline, blocked), so the caller can show the flat map. */
   onFail: (reason: string) => void;
 }
 
 /**
  * Tilted 3D command view: dark vector city with extruded buildings, a glowing
- * hexagonal column per site (colour = risk, height = score), live roads, animated
- * route flow and vehicles. Decorative for assistive technology — the tables on
- * every screen carry the same facts, and the flat map is one click away.
+ * hexagonal column per site (colour = risk, height = score), translucent hazard
+ * domes, supply arcs, live roads, animated route flow, vehicles with fading
+ * trails, and crisis shockwaves. Decorative for assistive technology — the
+ * tables on every screen carry the same facts, and the flat map is one click away.
  */
-export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps) {
+export default function Map3D({ height, onSelect, onSelectVehicle, followVehicleId = null, hud, onFail, ...input }: Map3DProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const [ready, setReady] = useState(false);
   const [orbit, setOrbit] = useState(() => !prefersReducedMotion());
   const orbitRef = useRef(orbit);
   const onSelectRef = useRef(onSelect);
+  const onSelectVehicleRef = useRef(onSelectVehicle);
   const onFailRef = useRef(onFail);
+  const trails = useRef(new Map<string, LngLat[]>());
+  const { strikes } = useChaos();
 
-  const { sites, selectedId, roads, routes, vehicles, selectedVehicleId } = input;
+  const { sites, selectedId, roads, routes, vehicles, selectedVehicleId, arcs } = input;
   const scene = useMemo(
-    () => buildScene({ sites, selectedId, roads, routes, vehicles, selectedVehicleId }),
-    [sites, selectedId, roads, routes, vehicles, selectedVehicleId],
+    () => buildScene({ sites, selectedId, roads, routes, vehicles, selectedVehicleId, arcs, strikes }),
+    [sites, selectedId, roads, routes, vehicles, selectedVehicleId, arcs, strikes],
   );
   const sceneRef = useRef(scene);
   // Latest values for map event handlers, which are registered once.
   useLayoutEffect(() => {
     orbitRef.current = orbit;
     onSelectRef.current = onSelect;
+    onSelectVehicleRef.current = onSelectVehicle;
     onFailRef.current = onFail;
     sceneRef.current = scene;
   });
@@ -91,8 +104,17 @@ export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps
         const id = e.features?.[0]?.properties?.site_id;
         if (typeof id === 'string') onSelectRef.current?.(id);
       });
-      map.on('mouseenter', 'site-pillars', () => (map.getCanvas().style.cursor = onSelectRef.current ? 'pointer' : ''));
-      map.on('mouseleave', 'site-pillars', () => (map.getCanvas().style.cursor = ''));
+      map.on('click', 'vehicles-hit', (e) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (typeof id === 'string') onSelectVehicleRef.current?.(id);
+      });
+      for (const layer of ['site-pillars', 'vehicles-hit']) {
+        map.on('mouseenter', layer, () => {
+          const clickable = layer === 'site-pillars' ? onSelectRef.current : onSelectVehicleRef.current;
+          map.getCanvas().style.cursor = clickable ? 'pointer' : '';
+        });
+        map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
+      }
       setReady(true);
     });
 
@@ -116,7 +138,55 @@ export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps
     for (const id of SOURCES) (map.getSource(id) as GeoJSONSource | undefined)?.setData(scene[id]);
   }, [scene, ready]);
 
-  // Animation: slow orbit + pulsing hazard rings + flowing routes. Off under reduced motion.
+  // Neon breadcrumbs: each moving vehicle leaves a short trail that fades behind it.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const live = new Set<string>();
+    for (const v of vehicles ?? []) {
+      live.add(v.vehicle_id);
+      const trail = trails.current.get(v.vehicle_id) ?? [];
+      const last = trail[trail.length - 1];
+      if (v.status !== 'en_route') trails.current.set(v.vehicle_id, []);
+      else if (!last || last[0] !== v.lng || last[1] !== v.lat) trails.current.set(v.vehicle_id, [...trail, [v.lng, v.lat] as LngLat].slice(-TRAIL_POINTS));
+    }
+    for (const id of trails.current.keys()) if (!live.has(id)) trails.current.delete(id);
+    (map.getSource('trails') as GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: [...trails.current.entries()]
+        .filter(([, coords]) => coords.length >= 2)
+        .map(([id, coords]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: coords } })),
+    });
+  }, [vehicles, ready]);
+
+  // Chase cam: swoop down to the followed vehicle, then keep it centred as it moves.
+  const followed = followVehicleId ? vehicles?.find((v) => v.vehicle_id === followVehicleId) : undefined;
+  const chasing = useRef<string | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    // Site columns fade while chasing so a vehicle parked at a depot is not hidden inside one.
+    map.setPaintProperty('site-pillars', 'fill-extrusion-opacity', followed ? 0.3 : 0.88);
+    if (!followed) {
+      chasing.current = null;
+      return;
+    }
+    const duration = prefersReducedMotion() ? 0 : chasing.current === followed.vehicle_id ? 1100 : 2200;
+    const options = { center: [followed.lng, followed.lat] as LngLat, zoom: 14.3, pitch: 66, duration, essential: true };
+    if (chasing.current === followed.vehicle_id) map.easeTo(options);
+    else map.flyTo(options);
+    chasing.current = followed.vehicle_id;
+  }, [followed, ready]);
+
+  // A fresh crisis pulls the camera to the impact (unless a vehicle is being followed).
+  const newest = strikes[strikes.length - 1];
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !newest || Date.now() - newest.at > 5000 || chasing.current) return;
+    map.flyTo({ center: newest.where, zoom: 13.4, pitch: 62, duration: prefersReducedMotion() ? 0 : 1800, essential: true });
+  }, [newest, ready]);
+
+  // Animation: slow orbit, pulsing hazard rings, crisis shockwaves, flowing routes and supply arcs. Off under reduced motion.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || prefersReducedMotion()) return;
@@ -132,7 +202,13 @@ export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps
         const phase = (tick % 30) / 30;
         map.setPaintProperty('site-pulse', 'circle-radius', 8 + phase * 26);
         map.setPaintProperty('site-pulse', 'circle-stroke-opacity', 0.9 * (1 - phase));
+        const wave = (tick % 22) / 22;
+        map.setPaintProperty('strike-wave', 'circle-radius', 12 + wave * 110);
+        map.setPaintProperty('strike-wave', 'circle-stroke-opacity', 0.95 * (1 - wave));
+        map.setPaintProperty('strike-core', 'circle-opacity', 0.55 + 0.4 * Math.abs(Math.sin(tick / 4)));
+        map.setPaintProperty('hazard-domes', 'fill-extrusion-opacity', 0.14 + 0.06 * Math.sin(tick / 9));
         map.setPaintProperty('route-flow', 'line-dasharray', DASHES[tick % DASHES.length]);
+        map.setPaintProperty('arcs-flow', 'line-dasharray', DASHES[(tick * 2) % DASHES.length]);
       }
       frame = requestAnimationFrame(loop);
     };
@@ -142,6 +218,7 @@ export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps
 
   const recentre = () => {
     const b = sceneRef.current.bounds;
+    onSelectVehicle?.(null);
     if (mapRef.current && b)
       mapRef.current.fitBounds(
         [
@@ -160,10 +237,16 @@ export default function Map3D({ height, onSelect, onFail, ...input }: Map3DProps
           Building 3D scene…
         </p>
       )}
+      {followed && hud && <div className="map3d__chase">{hud}</div>}
       <div className="map3d__hud">
         {!prefersReducedMotion() && (
           <button type="button" className="map3d__chip" aria-pressed={orbit} onClick={() => setOrbit((o) => !o)}>
             {orbit ? 'Pause orbit' : 'Orbit'}
+          </button>
+        )}
+        {followed && onSelectVehicle && (
+          <button type="button" className="map3d__chip map3d__chip--live" onClick={() => onSelectVehicle(null)}>
+            Stop chase cam
           </button>
         )}
         <button type="button" className="map3d__chip" onClick={recentre}>
@@ -194,6 +277,7 @@ const DASHES: number[][] = [
 
 function addLayers(map: MlMap, scene: Scene) {
   for (const id of SOURCES) map.addSource(id, { type: 'geojson', data: scene[id] });
+  map.addSource('trails', { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: [] } });
 
   // Real buildings, extruded and tinted, so the city reads as a 3D model.
   if (map.getSource('openmaptiles')) {
@@ -219,6 +303,22 @@ function addLayers(map: MlMap, scene: Scene) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['get', 'color'], 'line-width': ['match', ['get', 'kind'], 'low', 1.5, 3.5], 'line-opacity': 0.85 },
   });
+
+  // Supply arcs: supplier → facility for every live allocation (cyan = cold chain, amber = dry goods).
+  map.addLayer({
+    id: 'arcs-halo',
+    type: 'line',
+    source: 'arcs',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 10, 'line-blur': 8, 'line-opacity': 0.35 },
+  });
+  map.addLayer({
+    id: 'arcs-flow',
+    type: 'line',
+    source: 'arcs',
+    paint: { 'line-color': ['get', 'color'], 'line-width': 2.2, 'line-opacity': 0.95, 'line-dasharray': [0, 4, 3] },
+  });
+
   map.addLayer({
     id: 'routes-alt',
     type: 'line',
@@ -277,6 +377,18 @@ function addLayers(map: MlMap, scene: Scene) {
       'fill-extrusion-vertical-gradient': true,
     },
   });
+  // Hazard domes over severe/warning sites and crisis strikes (translucent, so the columns show through).
+  map.addLayer({
+    id: 'hazard-domes',
+    type: 'fill-extrusion',
+    source: 'domes',
+    paint: {
+      'fill-extrusion-color': ['get', 'color'],
+      'fill-extrusion-base': ['get', 'base'],
+      'fill-extrusion-height': ['get', 'top'],
+      'fill-extrusion-opacity': 0.16,
+    },
+  });
   map.addLayer({
     id: 'site-labels',
     type: 'symbol',
@@ -294,10 +406,21 @@ function addLayers(map: MlMap, scene: Scene) {
   });
 
   map.addLayer({
+    id: 'vehicle-trails',
+    type: 'line',
+    source: 'trails',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-width': 4,
+      'line-blur': 1.5,
+      'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(56,215,255,0)', 0.6, 'rgba(56,215,255,0.45)', 1, 'rgba(190,250,255,0.95)'],
+    },
+  });
+  map.addLayer({
     id: 'vehicles-halo',
     type: 'circle',
     source: 'vehicles',
-    paint: { 'circle-radius': 13, 'circle-color': ['get', 'color'], 'circle-opacity': 0.22, 'circle-blur': 0.6 },
+    paint: { 'circle-radius': ['case', ['get', 'selected'], 22, 13], 'circle-color': ['get', 'color'], 'circle-opacity': 0.22, 'circle-blur': 0.6 },
   });
   map.addLayer({
     id: 'vehicles-dot',
@@ -306,10 +429,12 @@ function addLayers(map: MlMap, scene: Scene) {
     paint: {
       'circle-radius': ['case', ['get', 'selected'], 7.5, 5.5],
       'circle-color': ['get', 'color'],
-      'circle-stroke-color': '#0b0f17',
-      'circle-stroke-width': 1.5,
+      'circle-stroke-color': ['case', ['get', 'selected'], '#ffffff', '#0b0f17'],
+      'circle-stroke-width': ['case', ['get', 'selected'], 2.5, 1.5],
     },
   });
+  // Generous invisible target so vehicles are easy to click.
+  map.addLayer({ id: 'vehicles-hit', type: 'circle', source: 'vehicles', paint: { 'circle-radius': 14, 'circle-opacity': 0 } });
   map.addLayer({
     id: 'vehicles-label',
     type: 'symbol',
@@ -317,5 +442,33 @@ function addLayers(map: MlMap, scene: Scene) {
     filter: ['!=', ['get', 'label'], ''],
     layout: { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top' },
     paint: { 'text-color': '#bff3ff', 'text-halo-color': '#0b0f17', 'text-halo-width': 1.4 },
+  });
+
+  // Crisis strike: a red core and an expanding shockwave ring.
+  map.addLayer({
+    id: 'strike-wave',
+    type: 'circle',
+    source: 'strikes',
+    paint: {
+      'circle-radius': 20,
+      'circle-color': 'rgba(0,0,0,0)',
+      'circle-stroke-color': STRIKE_GLOW,
+      'circle-stroke-width': 3,
+      'circle-stroke-opacity': 0.8,
+      'circle-pitch-alignment': 'map',
+    },
+  });
+  map.addLayer({
+    id: 'strike-core',
+    type: 'circle',
+    source: 'strikes',
+    paint: {
+      'circle-radius': 9,
+      'circle-color': STRIKE_GLOW,
+      'circle-opacity': 0.85,
+      'circle-blur': 0.4,
+      'circle-stroke-color': '#ffd1da',
+      'circle-stroke-width': 1.5,
+    },
   });
 }

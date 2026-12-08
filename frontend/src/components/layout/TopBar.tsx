@@ -1,6 +1,7 @@
 import type { Snapshot } from '../../api/types';
 import type { Connection } from '../../hooks/useSnapshot';
 import { formatRelative, formatTime } from '../../lib/format';
+import { ImpactTicker } from './ImpactTicker';
 
 const CONNECTION_TEXT: Record<Connection, string> = {
   connecting: 'Connecting…',
@@ -10,7 +11,15 @@ const CONNECTION_TEXT: Record<Connection, string> = {
   offline: 'Disconnected',
 };
 
-export function TopBar({ snapshot, connection, now }: { snapshot: Snapshot | null; connection: Connection; now: number }) {
+interface TopBarProps {
+  snapshot: Snapshot | null;
+  connection: Connection;
+  now: number;
+  warRoom: boolean;
+  onWarRoom: (on: boolean) => void;
+}
+
+export function TopBar({ snapshot, connection, now, warRoom, onWarRoom }: TopBarProps) {
   const run = snapshot?.weather?.last_run ?? null;
   const mode = snapshot?.settings.mode;
   return (
@@ -60,10 +69,16 @@ export function TopBar({ snapshot, connection, now }: { snapshot: Snapshot | nul
         </dl>
       )}
 
-      <p className={`topbar__connection topbar__connection--${connection}`}>
-        <span className="topbar__dot" aria-hidden="true" />
-        {CONNECTION_TEXT[connection]}
-      </p>
+      <div className="topbar__end">
+        <button type="button" className="war-toggle" aria-pressed={warRoom} onClick={() => onWarRoom(!warRoom)}>
+          War room
+        </button>
+        <p className={`topbar__connection topbar__connection--${connection}`}>
+          <span className="topbar__dot" aria-hidden="true" />
+          {CONNECTION_TEXT[connection]}
+        </p>
+      </div>
+      {snapshot && <ImpactTicker logistics={snapshot.logistics} />}
     </header>
   );
 }

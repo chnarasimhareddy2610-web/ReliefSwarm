@@ -403,7 +403,7 @@ export function makePlannedSnapshot(): Snapshot {
       trigger: 'hazard',
       trip_ids: ['TRP-0001', 'TRP-0002'],
       unmet: [],
-      solver: { name: 'or-tools', status: 'feasible', runtime_ms: 812, objective: 3000, note: 'Greedy baseline 60 min of driving; this plan 50 min.' },
+      solver: { name: 'or-tools', status: 'feasible', runtime_ms: 812, objective: 3000, baseline: 3600, note: 'Greedy baseline 60 min of driving; this plan 50 min.' },
       summary: '2 trips carrying 1,600 units; 1 needs approval.',
       explanation: 'VAN-01 takes water to Relief Camp 01 first: it is the highest-priority request.',
       explained_by: 'template',

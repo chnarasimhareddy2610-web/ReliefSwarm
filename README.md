@@ -69,15 +69,27 @@ On 20 random 18-stop instances, savings + 2-opt beats the greedy baseline on at 
 ## The interface
 
 - **3D command view** (Hazards, Routes, Fleet): a tilted, dark vector city (MapLibre GL + OpenFreeMap, no key) with extruded buildings. Each site is a glowing hexagonal column whose **colour is its risk level and height its risk score**. Roads are coloured by state, planned routes glow with flowing dashes, and vehicles move live. A slow orbit runs until you touch the map. *Flat* switches to the 2D map, which is also the automatic fallback without WebGL.
-- **Swarm graphic** in the left rail: the six specialist agents around the Coordinator, with work packets flowing between them; red dots flag agents that need a person.
-- Animated headline numbers, card layout, live-connection pulse. All motion stops under *prefers-reduced-motion*, and every map has a table with the same facts.
+  - Translucent **hazard domes** over severe and warning sites, glowing **supply arcs** from supplier to camp (cyan = cold chain), and fading **trails** behind moving vehicles.
+  - **Chase cam** (Fleet): select a call sign or click a vehicle, and the camera swoops down and follows it, with a card showing cargo, cold chain, next stop and ETA.
+- **Chaos injector** (sticky red strip, operators only): *Trigger flash flood*, *Collapse main bridge*, *Kill cold-store power*, *Break down active truck*. Each one hits something that matters to the live plan (the most urgent camp, the bridge an active trip crosses, a powered cold store, the moving truck) through the normal audited API. Then:
+  1. a shockwave and dome appear on the 3D map, which flies to the impact;
+  2. an alert banner flashes and the coordinator re-plans;
+  3. any trip that now needs a human pops up for approval.
+- **Field radio**: an opt-in spoken dispatcher (browser Web Speech API, no key) announces new P1 emergencies and approval requests. **Push-to-talk** turns speech into commands, for example "approve trip 1", "report bridge collapse at Relief Camp 03" or "re-plan". A typed command box does the same in any browser.
+- **Swarm brain**: the rail graphic fires a packet through agents 1 → 7 on every new plan. *Expand swarm brain* shows each agent's latest decision. A collapsible **reasoning ticker** at the bottom streams one-line agent decisions as they happen.
+- **War Room mode**: a full tactical dark theme for projectors, with the same WCAG AA contrast. **Live impact ticker** in the header, all from real records:
+  - people supplied;
+  - driving minutes saved against a greedy dispatcher;
+  - cold-chain integrity;
+  - average dispatch time.
+- All motion stops under *prefers-reduced-motion*, and every map has a table with the same facts.
 
 ## Google services
 
 | Service | Use | Needs a key? |
 | --- | --- | --- |
 | **Google OR-Tools** | CVRP fleet optimisation (local venv or hosted Python function) | No (open source) |
-| **Gemini API** | Parsing free-text field reports into structured requests; plain-language plan explanations | `GEMINI_API_KEY` (optional) |
+| **Gemini API** | Parsing free-text field reports into structured requests; plain-language plan explanations and briefings (default `gemini-3.5-flash-lite`, minimal thinking) | `GEMINI_API_KEY` (optional) |
 | **Google Maps Platform** | Maps JavaScript API basemap, Weather API as a forecast provider | Optional keys |
 | **Firebase** | Project scaffolding (Hosting/Functions/Data Connect config) | Optional |
 
@@ -89,14 +101,14 @@ Without any keys the app runs fully on keyless public data, the built-in heurist
   - Every mutation needs an operator code (constant-time compare; 503 if none configured). With `OPERATOR_TOKENS` each person has their own code.
   - An **audit trail** records every authenticated action, including refused codes: who, what, which item, when and the outcome. Codes are never stored, and the trail itself is visible to operators only (*Activity → Operator audit trail*, `GET /api/audit`).
   - `firestore.rules` denies all direct client access to Firestore (the app keeps its state behind the API).
-  - zod validation with strict schemas on every input. Per-route rate limits, with a tighter limit on model-backed endpoints. Helmet with a strict CSP. 10 KB body limit. No secrets in the browser. The hosted solver requires its own token. All orders are `dry_run`.
+  - zod validation with strict schemas on every input. `Permissions-Policy` allows only the microphone (push-to-talk), on this origin. Per-route rate limits, with a tighter limit on model-backed endpoints. Helmet with a strict CSP. 10 KB body limit. No secrets in the browser. The hosted solver requires its own token. All orders are `dry_run`.
 - **Accessibility.**
   - Semantic landmarks and a skip link; focus moves to the heading on view change.
   - Live regions for risk changes and action results.
   - Every map is decorative, with a table carrying the same facts.
   - Respects reduced motion; colour is never the only signal.
   - `jsx-a11y` strict lint, plus axe-core checks in tests.
-- **Testing.** 165 backend tests (`node:test`: unit, agent and HTTP, including OR-Tools when installed) and 31 frontend tests (Vitest + Testing Library + axe). CI runs typecheck, lint, tests, build and `npm audit`.
+- **Testing.** 165 backend tests (`node:test`: unit, agent and HTTP, including OR-Tools when installed) and 44 frontend tests (Vitest + Testing Library + axe). CI runs typecheck, lint, tests, build and `npm audit`.
 - **Efficiency.**
   - A* settles far fewer junctions than Dijkstra (both shown in the UI).
   - Travel-time matrices are cached per graph version.

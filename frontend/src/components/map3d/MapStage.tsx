@@ -20,6 +20,9 @@ function initialMode(): Mode {
 interface MapStageProps extends SceneInput {
   height: number;
   onSelect?: (siteId: string) => void;
+  onSelectVehicle?: (vehicleId: string | null) => void;
+  followVehicleId?: string | null;
+  hud?: ReactNode;
   /** The flat (2D) map: used when the reader picks it, when WebGL is missing, or if the 3D basemap fails. */
   flat: ReactNode;
 }
@@ -29,7 +32,7 @@ interface MapStageProps extends SceneInput {
  * browser supports WebGL) and the flat 2D map. The switch is a pair of
  * toggle buttons; the choice is remembered per browser.
  */
-export function MapStage({ height, onSelect, flat, ...scene }: MapStageProps) {
+export function MapStage({ height, flat, ...scene }: MapStageProps) {
   const [capable] = useState(supportsWebGL);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [failure, setFailure] = useState<string | null>(null);
@@ -59,7 +62,7 @@ export function MapStage({ height, onSelect, flat, ...scene }: MapStageProps) {
       )}
       {show3d ? (
         <Suspense fallback={<div className="map3d map3d--loading" style={{ height }} />}>
-          <Map3D height={height} onSelect={onSelect} onFail={setFailure} {...scene} />
+          <Map3D height={height} onFail={setFailure} {...scene} />
         </Suspense>
       ) : (
         flat

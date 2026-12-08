@@ -52,7 +52,7 @@ const EnvSchema = z.object({
   SIMULATION_SEED: z.coerce.number().int().default(42),
 
   GEMINI_API_KEY: optionalSecret,
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   HF_TOKEN: optionalSecret,
   HF_MODEL: z
     .string()

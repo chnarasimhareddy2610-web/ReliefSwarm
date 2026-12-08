@@ -10,11 +10,23 @@ import { VehicleLayer } from '../components/fleet/VehicleLayer';
 import { toMapSites } from '../components/map/mapSites';
 import { TileMap } from '../components/map/TileMap';
 import { MapStage } from '../components/map3d/MapStage';
-import { pathCoords, sceneRoads } from '../components/map3d/scene';
+import { pathCoords, sceneRoads, type LngLat, type SceneArc } from '../components/map3d/scene';
 import { RoadOverlay } from '../components/routing/RoadOverlay';
 import type { OperatorSession } from '../hooks/useOperator';
 import { formatTime } from '../lib/format';
-import { ACTIVE_TRIP, TRIP_STATUS_LABEL, TRIP_TONE, VEHICLE_STATUS_LABEL, VEHICLE_TYPE_LABEL, formatKm, nextStop, tripPath } from '../lib/logistics';
+import {
+  ACTIVE_TRIP,
+  TRIP_STATUS_LABEL,
+  TRIP_TONE,
+  VEHICLE_STATUS_LABEL,
+  VEHICLE_TYPE_LABEL,
+  formatKm,
+  nextStop,
+  productIndex,
+  summariseLines,
+  tripItems,
+  tripPath,
+} from '../lib/logistics';
 
 const VEHICLE_TONE: Record<Vehicle['status'], string> = { available: 'normal', assigned: 'watch', en_route: 'info', broken_down: 'severe', offline: 'watch' };
 
@@ -41,6 +53,23 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
   const roads3d = useMemo(() => sceneRoads(nodes, logistics.network.roads, threshold), [nodes, logistics.network.roads, threshold]);
   const routes3d = routes.map((r) => ({ id: r.key, coords: pathCoords(nodes, r.path), alt: r.alt }));
   const lastPlan = logistics.plans.find((p) => p.trip_ids.length > 0) ?? null;
+  const arcs = useMemo(() => {
+    const from = new Map(logistics.suppliers.map((s) => [s.supplier_id, [s.lng, s.lat] as LngLat]));
+    const to = new Map(snapshot.region.sites.map((s) => [s.site_id, [s.lng, s.lat] as LngLat]));
+    const pairs = new Map<string, SceneArc>();
+    for (const a of logistics.sourcing?.allocations ?? []) {
+      const id = `${a.supplier_id}>${a.facility_id}`;
+      const start = from.get(a.supplier_id);
+      const end = to.get(a.facility_id);
+      if (start && end) pairs.set(id, { id, from: start, to: end, cold: (pairs.get(id)?.cold ?? false) || a.cold_chain });
+    }
+    return [...pairs.values()];
+  }, [logistics.suppliers, logistics.sourcing, snapshot.region.sites]);
+  const products = useMemo(() => productIndex(logistics.catalog), [logistics.catalog]);
+  const chased = vehicles.find((v) => v.vehicle_id === selected);
+  const chaseHud = chased ? (
+    <ChaseCard vehicle={chased} trip={selectedTrip} siteName={siteName} cargo={selectedTrip ? summariseLines(tripItems(selectedTrip), products, 3) : null} />
+  ) : null;
 
   const act = async (vehicle: Vehicle, kind: 'breakdown' | 'repair') => {
     setMessage(null);
@@ -100,6 +129,10 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
               routes={routes3d}
               vehicles={vehicles}
               selectedVehicleId={selected}
+              arcs={arcs}
+              onSelectVehicle={setSelected}
+              followVehicleId={selected}
+              hud={chaseHud}
               flat={
                 <TileMap
                   sites={mapSites}
@@ -125,6 +158,7 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
                 <span className="vehicle-swatch vehicle-swatch--broken_down" aria-hidden="true" /> Broken down
               </li>
               <li className="muted">V van · T truck · R refrigerated · H high-clearance</li>
+              <li className="muted">Select a call sign (or a vehicle on the 3D map) to follow it with the chase cam.</li>
             </ul>
           </Panel>
           <Panel title="Vehicles" meta={`${vehicles.length}`}>
@@ -228,6 +262,42 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
           </Panel>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** Floating chase-cam card: what the followed vehicle carries and where it goes next. */
+function ChaseCard({ vehicle, trip, siteName, cargo }: { vehicle: Vehicle; trip: Trip | undefined; siteName: (id: string) => string; cargo: string | null }) {
+  const next = trip ? nextStop(trip) : null;
+  const drops = trip?.stops.filter((s) => s.kind === 'drop') ?? [];
+  return (
+    <div className="chase-card">
+      <p className="chase-card__eyebrow">Chase cam · {VEHICLE_STATUS_LABEL[vehicle.status]}</p>
+      <p className="chase-card__title">
+        {vehicle.call_sign} <span>{VEHICLE_TYPE_LABEL[vehicle.type]}</span>
+      </p>
+      <dl className="chase-card__facts">
+        <div>
+          <dt>Cargo</dt>
+          <dd>{cargo ?? 'Empty'}</dd>
+        </div>
+        <div>
+          <dt>Cold chain</dt>
+          <dd>{vehicle.cold_chain ? 'Refrigerated hold' : 'Ambient'}</dd>
+        </div>
+        <div>
+          <dt>{next?.kind === 'pickup' ? 'Loading at' : 'Next stop'}</dt>
+          <dd>{next ? `${siteName(next.site_id)}${next.eta ? ` · ETA ${formatTime(next.eta)}` : ''}` : '—'}</dd>
+        </div>
+        {trip && (
+          <div>
+            <dt>Progress</dt>
+            <dd>
+              {drops.filter((d) => d.status === 'done').length} of {drops.length} drops · {formatKm(trip.distance_m)}
+            </dd>
+          </div>
+        )}
+      </dl>
     </div>
   );
 }

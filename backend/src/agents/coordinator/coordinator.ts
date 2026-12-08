@@ -189,6 +189,7 @@ export class Coordinator {
           status: committed.length === 0 ? 'empty' : fleetPlan.solver.status,
           runtime_ms: fleetPlan.solver.runtime_ms,
           objective: fleetPlan.solver.objective,
+          baseline: fleetPlan.solver.baseline > 0 ? fleetPlan.solver.baseline : null,
           note:
             fleetPlan.solver.baseline > 0
               ? `Greedy baseline ${Math.round(fleetPlan.solver.baseline / 60)} min of driving; this plan ${Math.round(fleetPlan.solver.objective / 60)} min.`

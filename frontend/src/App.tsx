@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Snapshot } from './api/types';
+import { ApprovalPopup } from './components/chaos/ApprovalPopup';
+import { ChaosBar } from './components/chaos/ChaosBar';
 import { Panel } from './components/common/Panel';
+import { ReasoningTicker } from './components/layout/ReasoningTicker';
 import { TopBar } from './components/layout/TopBar';
 import { SwarmPulse } from './components/layout/SwarmPulse';
 import { WorkspaceNav, type NavItem } from './components/layout/WorkspaceNav';
@@ -8,10 +11,13 @@ import { OperationsPanel } from './components/OperationsPanel';
 import { SourcesPanel } from './components/SourcesPanel';
 import { useNow } from './hooks/useNow';
 import { useOperator, type OperatorSession } from './hooks/useOperator';
+import { useRadioAlerts } from './hooks/useRadioAlerts';
 import { useRiskAnnouncements } from './hooks/useRiskAnnouncements';
 import { useSnapshot } from './hooks/useSnapshot';
+import { useWarRoom } from './hooks/useWarRoom';
 import { formatRelative } from './lib/format';
 import { useHashView, type ViewId } from './lib/router';
+import { buildTraces, latestByStep } from './lib/traces';
 import { ActivityView } from './views/ActivityView';
 import { CoordinatorView } from './views/CoordinatorView';
 import { DeliveriesView } from './views/DeliveriesView';
@@ -28,13 +34,15 @@ export function App() {
   const operator = useOperator();
   const announcements = useRiskAnnouncements(snapshot);
   const now = useNow();
+  const [warRoom, setWarRoom] = useWarRoom();
+  useRadioAlerts(snapshot);
 
   return (
     <>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <TopBar snapshot={snapshot} connection={connection} now={now} />
+      <TopBar snapshot={snapshot} connection={connection} now={now} warRoom={warRoom} onWarRoom={setWarRoom} />
       {error && (
         <div className="banner banner--error" role="alert">
           <span>{error}</span>
@@ -69,6 +77,8 @@ function Shell({ snapshot, operator, now }: { snapshot: Snapshot; operator: Oper
   const current: ViewId = reachable ? view : DEFAULT_VIEW;
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  const traces = useMemo(() => buildTraces(snapshot, 200), [snapshot]);
+  const latest = useMemo(() => latestByStep(traces), [traces]);
 
   // Move focus to the new view's heading so keyboard and screen-reader users land on it.
   useEffect(() => {
@@ -80,27 +90,32 @@ function Shell({ snapshot, operator, now }: { snapshot: Snapshot; operator: Oper
   }, [current]);
 
   return (
-    <div className="shell">
-      <div className="shell__rail">
-        <SwarmPulse items={items} current={current} />
-        <WorkspaceNav items={items} current={current} />
-        <Panel title="Operations" meta={operator.token ? `Unlocked · ${operator.name ?? 'operator'}` : 'Locked'}>
-          <OperationsPanel snapshot={snapshot} operator={operator} />
-        </Panel>
-        <Panel title="Data sources">
-          <SourcesPanel sources={snapshot.sources} hazards={snapshot.weather?.nearby_hazards ?? []} now={now} />
-        </Panel>
+    <>
+      <ChaosBar snapshot={snapshot} operator={operator} />
+      <div className="shell">
+        <div className="shell__rail">
+          <SwarmPulse items={items} current={current} burstKey={snapshot.logistics.plans[0]?.plan_id ?? null} latest={latest} />
+          <WorkspaceNav items={items} current={current} />
+          <Panel title="Operations" meta={operator.token ? `Unlocked · ${operator.name ?? 'operator'}` : 'Locked'}>
+            <OperationsPanel snapshot={snapshot} operator={operator} />
+          </Panel>
+          <Panel title="Data sources">
+            <SourcesPanel sources={snapshot.sources} hazards={snapshot.weather?.nearby_hazards ?? []} now={now} />
+          </Panel>
+        </div>
+        <main className="shell__main" id="main" ref={mainRef} tabIndex={-1}>
+          {snapshot.settings.mode === 'simulation' && (
+            <p className="banner banner--simulation" style={{ marginBottom: 'var(--space-4)' }}>
+              <strong>Simulation.</strong> Weather on this screen is generated from seed {snapshot.simulation.seed} and injected scenarios. It is not a real
+              forecast.
+            </p>
+          )}
+          <CurrentView view={current} snapshot={snapshot} operator={operator} now={now} />
+        </main>
       </div>
-      <main className="shell__main" id="main" ref={mainRef} tabIndex={-1}>
-        {snapshot.settings.mode === 'simulation' && (
-          <p className="banner banner--simulation" style={{ marginBottom: 'var(--space-4)' }}>
-            <strong>Simulation.</strong> Weather on this screen is generated from seed {snapshot.simulation.seed} and injected scenarios. It is not a real
-            forecast.
-          </p>
-        )}
-        <CurrentView view={current} snapshot={snapshot} operator={operator} now={now} />
-      </main>
-    </div>
+      <ApprovalPopup snapshot={snapshot} operator={operator} />
+      <ReasoningTicker traces={traces.slice(0, 12)} />
+    </>
   );
 }
 

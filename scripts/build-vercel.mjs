@@ -51,6 +51,8 @@ const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cross-Origin-Opener-Policy': 'same-origin',
+  // Push-to-talk needs the microphone on this origin only; nothing else is used.
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()',
 };
 writeFileSync(
   path.join(out, 'config.json'),

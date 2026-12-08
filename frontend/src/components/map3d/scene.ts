@@ -17,6 +17,19 @@ export interface SceneRoute {
   alt: boolean;
 }
 
+/** An active allocation: goods flowing from a supplier to a facility. */
+export interface SceneArc {
+  id: string;
+  from: LngLat;
+  to: LngLat;
+  cold: boolean;
+}
+/** Where a simulated crisis just hit. */
+export interface SceneStrike {
+  id: number;
+  where: LngLat;
+}
+
 export interface SceneInput {
   sites: MapSite[];
   selectedId?: string | null;
@@ -24,6 +37,8 @@ export interface SceneInput {
   routes?: SceneRoute[];
   vehicles?: Vehicle[];
   selectedVehicleId?: string | null;
+  arcs?: SceneArc[];
+  strikes?: SceneStrike[];
 }
 
 /** Neon-on-dark versions of the status palette; the 2D map and tables keep the WCAG text colours. */
@@ -150,6 +165,66 @@ export function vehicleFeatures(vehicles: Vehicle[], selectedId: string | null =
   };
 }
 
+/** A circle of `radius` metres around a point (closed ring). */
+export function circle(lng: number, lat: number, radius: number, segments = 40): LngLat[] {
+  const dLat = radius / M_PER_DEG;
+  const dLng = radius / (M_PER_DEG * Math.cos((lat * Math.PI) / 180));
+  const ring: LngLat[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = ((i % segments) / segments) * Math.PI * 2;
+    ring.push([lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)]);
+  }
+  return ring;
+}
+
+const DOME_STEPS = 7;
+export const STRIKE_GLOW = '#ff2d55';
+
+/**
+ * Translucent hazard domes over severe/warning sites and fresh crisis strikes:
+ * stacked discs whose radius follows a hemisphere, so together they read as a dome.
+ */
+export function domeFeatures(sites: MapSite[], strikes: SceneStrike[], extent: number) {
+  const radius = Math.min(Math.max(extent * 0.05, 250), 3000);
+  const domes = [
+    ...sites
+      .filter((s) => s.level === 'severe' || s.level === 'warning')
+      .map((s) => ({ id: s.site_id, at: [s.lng, s.lat] as LngLat, r: s.level === 'severe' ? radius : radius * 0.75, color: LEVEL_GLOW[s.level] })),
+    ...strikes.map((s) => ({ id: `strike-${s.id}`, at: s.where, r: radius * 1.3, color: STRIKE_GLOW })),
+  ];
+  return {
+    type: 'FeatureCollection' as const,
+    features: domes.flatMap((d) =>
+      Array.from({ length: DOME_STEPS }, (_, k) => {
+        const height = d.r * 0.8;
+        return {
+          type: 'Feature' as const,
+          properties: { id: d.id, color: d.color, base: Math.round((height * k) / DOME_STEPS), top: Math.round((height * (k + 1)) / DOME_STEPS) },
+          geometry: { type: 'Polygon' as const, coordinates: [circle(d.at[0], d.at[1], d.r * Math.sqrt(1 - (k / DOME_STEPS) ** 2))] },
+        };
+      }),
+    ),
+  };
+}
+
+/** A curved arc between two points (quadratic Bézier bowed to one side). */
+export function arcCoords(from: LngLat, to: LngLat, bow = 0.22, segments = 32): LngLat[] {
+  const mid: LngLat = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+  const ctrl: LngLat = [mid[0] - (to[1] - from[1]) * bow, mid[1] + (to[0] - from[0]) * bow];
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const t = i / segments;
+    const u = 1 - t;
+    return [u * u * from[0] + 2 * u * t * ctrl[0] + t * t * to[0], u * u * from[1] + 2 * u * t * ctrl[1] + t * t * to[1]] as LngLat;
+  });
+}
+
+export function strikeFeatures(strikes: SceneStrike[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: strikes.map((s) => ({ type: 'Feature' as const, properties: { id: s.id }, geometry: { type: 'Point' as const, coordinates: s.where } })),
+  };
+}
+
 /** Node ids → coordinates, skipping unknown nodes. */
 export function pathCoords(nodes: Map<string, RoadNode>, path: string[]): LngLat[] {
   return path.flatMap((id) => {
@@ -174,6 +249,11 @@ export function buildScene(input: SceneInput) {
     roads: lineFeatures((input.roads ?? []).map((r) => ({ id: r.id, coords: r.coords, color: ROAD_GLOW[r.tone], kind: r.tone }))),
     routes: lineFeatures((input.routes ?? []).map((r) => ({ id: r.id, coords: r.coords, color: r.alt ? '#7d8aa3' : '#38d7ff', kind: r.alt ? 'alt' : 'main' }))),
     vehicles: vehicleFeatures(input.vehicles ?? [], input.selectedVehicleId ?? null),
+    domes: domeFeatures(input.sites, input.strikes ?? [], extent),
+    arcs: lineFeatures(
+      (input.arcs ?? []).map((a) => ({ id: a.id, coords: arcCoords(a.from, a.to), color: a.cold ? '#38d7ff' : '#ffb347', kind: a.cold ? 'cold' : 'dry' })),
+    ),
+    strikes: strikeFeatures(input.strikes ?? []),
   };
 }
 

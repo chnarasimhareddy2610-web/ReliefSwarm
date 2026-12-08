@@ -61,8 +61,9 @@ export class GeminiClient implements LlmProvider {
       responseMimeType: 'application/json',
       responseSchema: request.responseSchema,
     };
-    // Flash models think by default; a short factual briefing does not need it.
+    // Flash models think by default; short structured extraction does not need it.
     if (this.model.startsWith('gemini-2.5-flash')) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    else if (/^gemini-3/.test(this.model)) generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
 
     const raw = await fetchJson(url, {
       upstream: 'gemini',

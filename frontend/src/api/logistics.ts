@@ -234,6 +234,8 @@ export interface Plan {
     status: 'optimal' | 'feasible' | 'fallback' | 'empty';
     runtime_ms: number;
     objective: number | null;
+    /** Driving seconds a greedy dispatcher would need for the same trips. */
+    baseline: number | null;
     note: string | null;
   };
   summary: string;

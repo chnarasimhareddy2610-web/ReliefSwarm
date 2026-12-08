@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Snapshot } from './api/types';
 import { Panel } from './components/common/Panel';
 import { TopBar } from './components/layout/TopBar';
+import { SwarmPulse } from './components/layout/SwarmPulse';
 import { WorkspaceNav, type NavItem } from './components/layout/WorkspaceNav';
 import { OperationsPanel } from './components/OperationsPanel';
 import { SourcesPanel } from './components/SourcesPanel';
@@ -81,8 +82,9 @@ function Shell({ snapshot, operator, now }: { snapshot: Snapshot; operator: Oper
   return (
     <div className="shell">
       <div className="shell__rail">
+        <SwarmPulse items={items} current={current} />
         <WorkspaceNav items={items} current={current} />
-        <Panel title="Operations" meta={operator.token ? 'Unlocked' : 'Locked'}>
+        <Panel title="Operations" meta={operator.token ? `Unlocked · ${operator.name ?? 'operator'}` : 'Locked'}>
           <OperationsPanel snapshot={snapshot} operator={operator} />
         </Panel>
         <Panel title="Data sources">
@@ -117,7 +119,7 @@ function CurrentView({ view, snapshot, operator, now }: { view: ViewId; snapshot
     case 'coordinator':
       return <CoordinatorView snapshot={snapshot} operator={operator} now={now} />;
     case 'activity':
-      return <ActivityView snapshot={snapshot} />;
+      return <ActivityView snapshot={snapshot} operator={operator} />;
     default:
       return <HazardsView snapshot={snapshot} operator={operator} now={now} />;
   }

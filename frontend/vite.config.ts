@@ -11,7 +11,9 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': { target: 'http://127.0.0.1:8080' }, '/health': { target: 'http://127.0.0.1:8080' } },
   },
-  build: { sourcemap: false, target: 'es2022' },
+  // The only chunk over 500 kB is the 3D map engine (MapLibre GL), which is lazy-loaded
+  // when a 3D map is shown; the app shell stays ~105 kB gzipped.
+  build: { sourcemap: false, target: 'es2022', chunkSizeWarningLimit: 1100 },
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.{ts,tsx}'],

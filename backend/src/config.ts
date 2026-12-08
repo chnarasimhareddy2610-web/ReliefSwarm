@@ -19,6 +19,31 @@ const EnvSchema = z.object({
     z.string().min(16, 'OPERATOR_TOKEN must be at least 16 characters').optional(),
   ),
 
+  // Named operator codes: "asha:<code>,ravi:<code>" — gives every action an individual identity in the audit trail.
+  OPERATOR_TOKENS: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z
+      .string()
+      .transform((raw, ctx) => {
+        const out: Record<string, string> = {};
+        for (const pair of raw
+          .split(',')
+          .map((p) => p.trim())
+          .filter(Boolean)) {
+          const at = pair.indexOf(':');
+          const name = pair.slice(0, at).trim().toLowerCase();
+          const token = pair.slice(at + 1).trim();
+          if (at < 1 || !/^[a-z0-9._-]{2,32}$/.test(name) || token.length < 16 || name in out) {
+            ctx.addIssue({ code: 'custom', message: 'Use name:code pairs; names 2-32 chars [a-z0-9._-], unique; codes at least 16 characters' });
+            return z.NEVER;
+          }
+          out[name] = token;
+        }
+        return out;
+      })
+      .optional(),
+  ),
+
   DEFAULT_REGION: z.string().default('hyderabad'),
   WEATHER_MODE: z.enum(['live', 'simulation']).default('live'),
   WEATHER_PROVIDER: z.enum(['open-meteo', 'google-weather', 'openweathermap']).default('open-meteo'),
@@ -52,6 +77,8 @@ export interface AppConfig {
   port: number;
   corsOrigins: string[];
   operatorToken: string | undefined;
+  /** Named operator codes (name → code). */
+  operatorTokens: Record<string, string>;
   defaultRegion: string;
   weatherMode: 'live' | 'simulation';
   weatherProvider: 'open-meteo' | 'google-weather' | 'openweathermap';
@@ -86,6 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map((o) => o.trim())
       .filter(Boolean),
     operatorToken: e.OPERATOR_TOKEN,
+    operatorTokens: e.OPERATOR_TOKENS ?? {},
     defaultRegion: e.DEFAULT_REGION,
     weatherMode: e.WEATHER_MODE,
     weatherProvider: e.WEATHER_PROVIDER,

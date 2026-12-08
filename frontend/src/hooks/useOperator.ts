@@ -5,6 +5,8 @@ export type AttemptResult<T> = { ok: true; value: T } | { ok: false; error: ApiE
 
 export interface OperatorSession {
   token: string | null;
+  /** Who the server says this code belongs to (named codes), e.g. "asha". */
+  name: string | null;
   unlocking: boolean;
   error: string | null;
   unlock: (code: string) => Promise<boolean>;
@@ -23,6 +25,7 @@ export interface OperatorSession {
  */
 export function useOperator(): OperatorSession {
   const [token, setToken] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -36,7 +39,8 @@ export function useOperator(): OperatorSession {
     setUnlocking(true);
     setError(null);
     try {
-      await api.checkAccess(trimmed);
+      const who = await api.checkAccess(trimmed);
+      setName(who?.operator ?? null);
       setToken(trimmed);
       return true;
     } catch (e) {
@@ -49,6 +53,7 @@ export function useOperator(): OperatorSession {
 
   const lock = useCallback(() => {
     setToken(null);
+    setName(null);
     setActionError(null);
   }, []);
 
@@ -81,5 +86,5 @@ export function useOperator(): OperatorSession {
     [token],
   );
 
-  return { token, unlocking, error, unlock, lock, run, attempt, actionError, clearActionError: () => setActionError(null) };
+  return { token, name, unlocking, error, unlock, lock, run, attempt, actionError, clearActionError: () => setActionError(null) };
 }

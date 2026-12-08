@@ -8,7 +8,7 @@ const logger = createLogger(process.env.LOG_LEVEL === 'debug' ? 'debug' : 'info'
 const config = loadConfig();
 const container = buildContainer(config, logger);
 
-if (!config.operatorToken) {
+if (!config.operatorToken && Object.keys(config.operatorTokens).length === 0) {
   logger.warn('OPERATOR_TOKEN is not set: operator actions (scan, simulation, acknowledge) are disabled');
 }
 
@@ -18,6 +18,7 @@ const app = createApp({
   logger,
   corsOrigins: config.corsOrigins,
   operatorToken: config.operatorToken,
+  operatorTokens: config.operatorTokens,
   staticDir: config.env === 'production' ? path.resolve(import.meta.dirname, '../../frontend/dist') : undefined,
 });
 

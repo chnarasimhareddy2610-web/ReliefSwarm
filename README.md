@@ -66,6 +66,12 @@ On 20 random 18-stop instances, savings + 2-opt beats the greedy baseline on at 
 - **State** is a per-region in-memory store with a version counter. Planning retries when the world changes mid-solve, and reservations are all-or-nothing and idempotent.
 - **Simulation clock**: vehicles move along their road polylines at `SIM_SPEEDUP`× real time. Stops execute on arrival.
 
+## The interface
+
+- **3D command view** (Hazards, Routes, Fleet): a tilted, dark vector city (MapLibre GL + OpenFreeMap, no key) with extruded buildings. Each site is a glowing hexagonal column whose **colour is its risk level and height its risk score**. Roads are coloured by state, planned routes glow with flowing dashes, and vehicles move live. A slow orbit runs until you touch the map. *Flat* switches to the 2D map, which is also the automatic fallback without WebGL.
+- **Swarm graphic** in the left rail: the six specialist agents around the Coordinator, with work packets flowing between them; red dots flag agents that need a person.
+- Animated headline numbers, card layout, live-connection pulse. All motion stops under *prefers-reduced-motion*, and every map has a table with the same facts.
+
 ## Google services
 
 | Service | Use | Needs a key? |
@@ -79,14 +85,18 @@ Without any keys the app runs fully on keyless public data, the built-in heurist
 
 ## Quality bars
 
-- **Security.** Operator token required for every mutation (constant-time compare; returns 503 if unset). zod validation with strict schemas on every input. Per-route rate limits, with a tighter limit on model-backed endpoints. Helmet with a strict CSP. 10 KB body limit. No secrets in the browser. The hosted solver requires its own token. All orders are `dry_run`.
+- **Security.**
+  - Every mutation needs an operator code (constant-time compare; 503 if none configured). With `OPERATOR_TOKENS` each person has their own code.
+  - An **audit trail** records every authenticated action, including refused codes: who, what, which item, when and the outcome. Codes are never stored, and the trail itself is visible to operators only (*Activity → Operator audit trail*, `GET /api/audit`).
+  - `firestore.rules` denies all direct client access to Firestore (the app keeps its state behind the API).
+  - zod validation with strict schemas on every input. Per-route rate limits, with a tighter limit on model-backed endpoints. Helmet with a strict CSP. 10 KB body limit. No secrets in the browser. The hosted solver requires its own token. All orders are `dry_run`.
 - **Accessibility.**
   - Semantic landmarks and a skip link; focus moves to the heading on view change.
   - Live regions for risk changes and action results.
   - Every map is decorative, with a table carrying the same facts.
   - Respects reduced motion; colour is never the only signal.
   - `jsx-a11y` strict lint, plus axe-core checks in tests.
-- **Testing.** 160 backend tests (`node:test`: unit, agent and HTTP, including OR-Tools when installed) and 26 frontend tests (Vitest + Testing Library + axe). CI runs typecheck, lint, tests, build and `npm audit`.
+- **Testing.** 165 backend tests (`node:test`: unit, agent and HTTP, including OR-Tools when installed) and 31 frontend tests (Vitest + Testing Library + axe). CI runs typecheck, lint, tests, build and `npm audit`.
 - **Efficiency.**
   - A* settles far fewer junctions than Dijkstra (both shown in the UI).
   - Travel-time matrices are cached per graph version.

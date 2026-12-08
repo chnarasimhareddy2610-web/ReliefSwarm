@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LEVEL_LABEL, LEVEL_ORDER } from '../../lib/risk';
 import { RiskIcon } from '../common/RiskIcon';
+import { MapStage } from '../map3d/MapStage';
 import { GoogleSiteMap } from './GoogleSiteMap';
 import { TileMap } from './TileMap';
 import type { MapSite } from './types';
@@ -29,7 +30,13 @@ export function SiteMap({ sites, selectedId, onSelect, approximate }: SiteMapPro
         {useGoogle && GOOGLE_KEY ? (
           <GoogleSiteMap apiKey={GOOGLE_KEY} mapId={GOOGLE_MAP_ID} sites={sites} selectedId={selectedId} onSelect={onSelect} onError={setGoogleError} />
         ) : (
-          <TileMap sites={sites} selectedId={selectedId} onSelect={onSelect} />
+          <MapStage
+            height={420}
+            sites={sites}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            flat={<TileMap sites={sites} selectedId={selectedId} onSelect={onSelect} />}
+          />
         )}
       </div>
       <div className="site-map__footer">
@@ -41,7 +48,7 @@ export function SiteMap({ sites, selectedId, onSelect, approximate }: SiteMapPro
           ))}
         </ul>
         <p className="site-map__source">
-          {useGoogle ? 'Google Maps' : 'OpenStreetMap basemap'}
+          {useGoogle ? 'Google Maps' : 'OpenStreetMap data · 3D: column height = risk score'}
           {googleError ? ` (Google Maps unavailable: ${googleError})` : ''}
           {approximate ? ' · positions approximate (dataset gives offsets in metres)' : ''}
         </p>

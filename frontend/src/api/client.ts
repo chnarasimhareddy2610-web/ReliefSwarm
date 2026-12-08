@@ -11,6 +11,7 @@ import type {
   ValidationIssue,
   Vehicle,
 } from './logistics';
+import type { AuditEntry } from './audit';
 import type { Alert, OperatingMode, SimConditionKind, Snapshot } from './types';
 
 export class ApiError extends Error {
@@ -72,7 +73,8 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const api = {
   snapshot: () => request<Snapshot>('/api/snapshot'),
-  checkAccess: (token: string) => request<void>('/api/auth/check', { token }),
+  checkAccess: (token: string) => request<{ operator: string } | undefined>('/api/auth/check', { token }),
+  audit: (token: string) => request<{ entries: AuditEntry[] }>('/api/audit', { token }),
   scan: (token: string) => request<unknown>('/api/weather/scan', { method: 'POST', token }),
   updateSettings: (token: string, patch: { region_id?: string; mode?: OperatingMode }) =>
     request<unknown>('/api/operations/settings', { method: 'PUT', token, body: patch }),

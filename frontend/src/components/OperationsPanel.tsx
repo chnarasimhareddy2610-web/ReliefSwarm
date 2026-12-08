@@ -70,6 +70,10 @@ function Controls({ snapshot, operator }: { snapshot: Snapshot; operator: Operat
 
   return (
     <div className="controls">
+      <p className="operator-badge">
+        <span className="operator-badge__dot" aria-hidden="true" />
+        Signed in as <strong>{operator.name ?? 'operator'}</strong>
+      </p>
       <div className="controls__row">
         <label htmlFor={ids.region} className="field-label">
           Region

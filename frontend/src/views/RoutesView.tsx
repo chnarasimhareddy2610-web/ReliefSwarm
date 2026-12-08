@@ -7,6 +7,8 @@ import { Panel } from '../components/common/Panel';
 import { StatStrip } from '../components/common/StatStrip';
 import { ViewHeader } from '../components/common/ViewHeader';
 import { TileMap } from '../components/map/TileMap';
+import { MapStage } from '../components/map3d/MapStage';
+import { pathCoords, sceneRoads } from '../components/map3d/scene';
 import { toMapSites } from '../components/map/mapSites';
 import { RoadOverlay, roadTone } from '../components/routing/RoadOverlay';
 import { formatDuration, formatKm } from '../lib/logistics';
@@ -41,6 +43,9 @@ export function RoutesView({ snapshot, now }: { snapshot: Snapshot; now: number 
   for (const r of roads) counts[roadTone(r, threshold)]++;
   const unverified = roads.filter((r) => r.risk_unverified).length;
   const stale = result !== null && result.graph_version !== logistics.network.graph_version;
+
+  const roads3d = useMemo(() => sceneRoads(nodes, roads, threshold), [nodes, roads, threshold]);
+  const pick = (id: string) => (DESTINATION_KINDS.has(sites.find((s) => s.site_id === id)?.kind ?? '') ? setTo(id) : setFrom(id));
 
   const plan = async () => {
     setBusy(true);
@@ -93,12 +98,22 @@ export function RoutesView({ snapshot, now }: { snapshot: Snapshot; now: number 
       <div className="view-grid">
         <div className="view-grid__main">
           <Panel title="Road network" meta={stale ? 'Network changed since this route was planned — plan again' : 'Live'}>
-            <TileMap
+            <MapStage
+              height={480}
               sites={mapSites}
               selectedId={to}
-              onSelect={(id) => (DESTINATION_KINDS.has(sites.find((s) => s.site_id === id)?.kind ?? '') ? setTo(id) : setFrom(id))}
-              height={460}
-              overlay={(project) => <RoadOverlay project={project} nodes={nodes} roads={roads} threshold={threshold} routes={drawn} />}
+              onSelect={pick}
+              roads={roads3d}
+              routes={drawn.map((r) => ({ id: r.key, coords: pathCoords(nodes, r.path), alt: r.alt }))}
+              flat={
+                <TileMap
+                  sites={mapSites}
+                  selectedId={to}
+                  onSelect={pick}
+                  height={460}
+                  overlay={(project) => <RoadOverlay project={project} nodes={nodes} roads={roads} threshold={threshold} routes={drawn} />}
+                />
+              }
             />
             <ul className="plain-list map-legend--row" aria-label="Map key">
               <li>

@@ -5,7 +5,8 @@ import { MAX_REPORT_CHARS } from '../agents/demand/reportParser.ts';
 import { INCIDENT_KINDS } from '../domain/logistics.ts';
 import { SIM_CONDITION_KINDS } from '../providers/weather/simulation.ts';
 import type { OperationsService } from '../services/operations.ts';
-import { requireOperator } from './auth.ts';
+import { AuditLog } from './audit.ts';
+import { operatorDirectory, operatorOf, requireOperator } from './auth.ts';
 import { sendError, validationDetails } from './errors.ts';
 import type { SnapshotStream } from './stream.ts';
 
@@ -63,12 +64,26 @@ function parse<T>(schema: z.ZodType<T>, value: unknown, res: Response): T | unde
   return undefined;
 }
 
-export function createApiRouter(deps: { operations: OperationsService; stream: SnapshotStream; operatorToken: string | undefined }): Router {
+export interface ApiDeps {
+  operations: OperationsService;
+  stream: SnapshotStream;
+  /** Shared operator code (recorded as "operator"). */
+  operatorToken: string | undefined;
+  /** Named operator codes, name → code. */
+  operatorTokens?: Record<string, string>;
+  audit?: AuditLog;
+}
+
+export function createApiRouter(deps: ApiDeps): Router {
   const { operations } = deps;
   const router = Router();
-  const operator = requireOperator(deps.operatorToken);
+  const audit = deps.audit ?? new AuditLog();
+  const recorded = audit.middleware();
+  const auth = requireOperator(operatorDirectory(deps.operatorToken, deps.operatorTokens));
+  // Every authenticated route is audited, including rejected codes.
+  const operator = [recorded, auth];
   const mutationLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
-  const guarded = [mutationLimit, operator];
+  const guarded = [mutationLimit, ...operator];
   // Report parsing may call a paid language model, so it gets a tighter budget.
   const modelLimit = rateLimit({ windowMs: 60_000, limit: 6, standardHeaders: 'draft-8', legacyHeaders: false });
   const logistics = () => operations.logistics;
@@ -86,7 +101,12 @@ export function createApiRouter(deps: { operations: OperationsService; stream: S
 
   /** Lets the UI verify an access code before unlocking operator controls. */
   router.get('/auth/check', ...guarded, (_req, res) => {
-    res.status(204).end();
+    res.json({ operator: operatorOf(res) });
+  });
+
+  /** Who did what and when; operators only, since it names people. */
+  router.get('/audit', readLimit, auth, (_req, res) => {
+    res.json({ entries: audit.list(200) });
   });
 
   router.post('/weather/scan', ...guarded, async (_req, res) => {
@@ -125,7 +145,7 @@ export function createApiRouter(deps: { operations: OperationsService; stream: S
     res.status(201).json(logistics().createRequest(req.body ?? {}, 'operator'));
   });
 
-  router.post('/requests/parse', modelLimit, operator, async (req, res) => {
+  router.post('/requests/parse', modelLimit, ...operator, async (req, res) => {
     const body = parse(ReportBody, req.body, res);
     if (!body) return;
     res.json({ draft: await logistics().parseReport(body.text) });
@@ -173,14 +193,14 @@ export function createApiRouter(deps: { operations: OperationsService; stream: S
 
   /* ───── Agent 7: Coordinator (plans, approvals, exceptions) ───── */
 
-  router.post('/plan', modelLimit, operator, async (_req, res) => {
+  router.post('/plan', modelLimit, ...operator, async (_req, res) => {
     res.json({ plan: await logistics().plan('operator') });
   });
 
   router.post('/trips/:tripId/approve', ...guarded, (req, res) => {
     const params = parse(TripParams, req.params, res);
     if (!params) return;
-    res.json({ trip: logistics().approveTrip(params.tripId, 'operator') });
+    res.json({ trip: logistics().approveTrip(params.tripId, operatorOf(res)) });
   });
 
   router.post('/trips/:tripId/reject', ...guarded, (req, res) => {
@@ -188,7 +208,7 @@ export function createApiRouter(deps: { operations: OperationsService; stream: S
     if (!params) return;
     const body = parse(RejectBody, req.body, res);
     if (!body) return;
-    res.json({ trip: logistics().rejectTrip(params.tripId, 'operator', body.reason) });
+    res.json({ trip: logistics().rejectTrip(params.tripId, operatorOf(res), body.reason) });
   });
 
   router.post('/trips/:tripId/dispatch', ...guarded, (req, res) => {

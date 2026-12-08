@@ -1,3 +1,5 @@
+import { CountUp } from './CountUp';
+
 export interface StatTile {
   label: string;
   value: string | number;
@@ -14,7 +16,9 @@ export function StatStrip({ label, tiles }: { label: string; tiles: StatTile[] }
         {tiles.map((t) => (
           <li key={t.label} className={`stat${t.tone ? ` stat--${t.tone} stat--active` : ''}`}>
             <span className="stat__label">{t.label}</span>
-            <span className="stat__value">{t.value}</span>
+            <span className="stat__value">
+              <CountUp value={t.value} />
+            </span>
             {t.sub && <span className="stat__sub">{t.sub}</span>}
           </li>
         ))}

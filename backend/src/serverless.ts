@@ -21,6 +21,7 @@ const app = createApp({
   logger,
   corsOrigins: config.corsOrigins,
   operatorToken: config.operatorToken,
+  operatorTokens: config.operatorTokens,
   trustProxy: 1,
 });
 container.logistics.start();

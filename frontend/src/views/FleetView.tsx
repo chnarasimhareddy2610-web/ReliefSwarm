@@ -9,6 +9,8 @@ import { ViewHeader } from '../components/common/ViewHeader';
 import { VehicleLayer } from '../components/fleet/VehicleLayer';
 import { toMapSites } from '../components/map/mapSites';
 import { TileMap } from '../components/map/TileMap';
+import { MapStage } from '../components/map3d/MapStage';
+import { pathCoords, sceneRoads } from '../components/map3d/scene';
 import { RoadOverlay } from '../components/routing/RoadOverlay';
 import type { OperatorSession } from '../hooks/useOperator';
 import { formatTime } from '../lib/format';
@@ -36,6 +38,8 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
   const active = logistics.trips.filter((t) => ACTIVE_TRIP.has(t.status));
   const selectedTrip = selected ? trips.get(vehicles.find((v) => v.vehicle_id === selected)?.trip_id ?? '') : undefined;
   const routes = active.map((t) => ({ key: t.trip_id, path: tripPath(t), alt: selectedTrip ? t.trip_id !== selectedTrip.trip_id : false }));
+  const roads3d = useMemo(() => sceneRoads(nodes, logistics.network.roads, threshold), [nodes, logistics.network.roads, threshold]);
+  const routes3d = routes.map((r) => ({ id: r.key, coords: pathCoords(nodes, r.path), alt: r.alt }));
   const lastPlan = logistics.plans.find((p) => p.trip_ids.length > 0) ?? null;
 
   const act = async (vehicle: Vehicle, kind: 'breakdown' | 'repair') => {
@@ -89,13 +93,23 @@ export function FleetView({ snapshot, operator, now }: { snapshot: Snapshot; ope
       <div className="view-grid">
         <div className="view-grid__main">
           <Panel title="Live positions" meta={`${active.length} on the road`}>
-            <TileMap
+            <MapStage
+              height={460}
               sites={mapSites}
-              selectedId={null}
-              onSelect={() => undefined}
-              height={440}
-              overlay={(project) => <RoadOverlay project={project} nodes={nodes} roads={logistics.network.roads} threshold={threshold} routes={routes} />}
-              extras={(project) => <VehicleLayer project={project} vehicles={vehicles} selectedId={selected} />}
+              roads={roads3d}
+              routes={routes3d}
+              vehicles={vehicles}
+              selectedVehicleId={selected}
+              flat={
+                <TileMap
+                  sites={mapSites}
+                  selectedId={null}
+                  onSelect={() => undefined}
+                  height={440}
+                  overlay={(project) => <RoadOverlay project={project} nodes={nodes} roads={logistics.network.roads} threshold={threshold} routes={routes} />}
+                  extras={(project) => <VehicleLayer project={project} vehicles={vehicles} selectedId={selected} />}
+                />
+              }
             />
             <ul className="plain-list map-legend--row" aria-label="Map key">
               <li>

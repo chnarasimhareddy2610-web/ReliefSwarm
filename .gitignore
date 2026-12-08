@@ -33,7 +33,6 @@ algos.txt
 problem_statment.txt
 stacks.txt
 ReliefSwarm_Hackathon_Blueprint.md
-npm install -g firebase-tools
 
 # OS / editor
 .DS_Store
@@ -41,3 +40,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+ReliefSwarm_Guide.pdf
+problems_found.txt
+referals.txt

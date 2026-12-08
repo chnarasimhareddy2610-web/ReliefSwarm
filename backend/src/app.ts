@@ -9,6 +9,7 @@ import { errorHandler, notFound } from './http/errors.ts';
 import { createApiRouter } from './http/routes.ts';
 import type { SnapshotStream } from './http/stream.ts';
 import type { OperationsService } from './services/operations.ts';
+import type { AuditLog } from './http/audit.ts';
 import { CSP_DIRECTIVES } from './http/csp.ts';
 
 export interface AppDeps {
@@ -17,6 +18,8 @@ export interface AppDeps {
   logger: Logger;
   corsOrigins: string[];
   operatorToken: string | undefined;
+  operatorTokens?: Record<string, string>;
+  audit?: AuditLog;
   /** Built frontend to serve from the same origin (production). */
   staticDir?: string;
   /** Number of trusted reverse proxies (e.g. 1 on Vercel), so rate limits key on the real client address. */

@@ -55,6 +55,8 @@ export function TileMap({ sites, selectedId, onSelect, height = HEIGHT, overlay,
             width={256}
             height={256}
             loading="lazy"
+            // OSM's tile policy rejects requests with no Referer; the page-wide policy is no-referrer.
+            referrerPolicy="strict-origin-when-cross-origin"
             draggable={false}
             style={{ left: t.left, top: t.top }}
             onError={() => setFailedTiles((n) => n + 1)}

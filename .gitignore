@@ -1,0 +1,43 @@
+# Dependencies and builds
+node_modules/
+dist/
+.vercel/
+coverage/
+*.tsbuildinfo
+
+# Secrets — never commit real values (see .env.example)
+.env
+.env.*
+!.env.example
+*-service-account*.json
+serviceAccount*.json
+
+# Python solver environment
+solver/.venv/
+__pycache__/
+*.pyc
+
+# Raw third-party dataset (the extract the app uses lives in data/datasets/)
+DATASET/
+
+# Firebase local state
+.firebase/
+firebase-debug.log
+firestore-debug.log
+dataconnect-debug.log
+
+# Personal planning notes
+caude.md
+agents_to_build.txt
+algos.txt
+problem_statment.txt
+stacks.txt
+ReliefSwarm_Hackathon_Blueprint.md
+npm install -g firebase-tools
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

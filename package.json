@@ -1,0 +1,21 @@
+{
+  "name": "reliefswarm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ReliefSwarm — autonomous emergency response and supply-chain logistics swarm",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "setup": "npm ci --prefix backend && npm ci --prefix frontend",
+    "solver:install": "node scripts/solver-install.mjs",
+    "dev:api": "npm run dev --prefix backend",
+    "dev:web": "npm run dev --prefix frontend",
+    "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix frontend",
+    "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
+    "test": "npm test --prefix backend && npm test --prefix frontend -- --run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "build:vercel": "node scripts/build-vercel.mjs"
+  }
+}

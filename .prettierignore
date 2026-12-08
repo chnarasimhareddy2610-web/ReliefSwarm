@@ -1,0 +1,10 @@
+node_modules
+dist
+.vercel
+coverage
+solver/.venv
+DATASET
+**/dataconnect-generated
+dataconnect
+*.md
+package-lock.json

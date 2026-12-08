@@ -1,0 +1,82 @@
+/*
+ * Design tokens. A deliberately plain, operations-console palette:
+ * neutral greys, one action blue, and status colours that always appear
+ * together with a shape and a word (never colour alone).
+ * All text/background pairs below meet WCAG 2.2 AA (4.5:1) or better.
+ */
+:root {
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  /* Surfaces */
+  --c-bg: #eceff2;
+  --c-surface: #ffffff;
+  --c-surface-2: #f5f6f8;
+  --c-surface-3: #e6e9ed;
+  --c-border: #d2d7dd;
+  --c-border-strong: #8a939d;
+
+  /* Text */
+  --c-text: #16191d;
+  --c-text-2: #454c54; /* 9.3:1 on white */
+  --c-text-3: #5c636b; /* 6.2:1 on white */
+
+  /* Chrome (top bar) */
+  --c-ink: #14181d;
+  --c-ink-2: #222830;
+  --c-ink-text: #e9ecef;
+  --c-ink-muted: #a9b1ba;
+  --c-brand: #f2a900;
+
+  /* Actions and focus */
+  --c-action: #0b5cad; /* 6.9:1 on white */
+  --c-action-hover: #084a8c;
+  --c-action-soft: #e5eef8;
+  --c-focus: #0b5cad;
+  --c-focus-on-dark: #ffbf47;
+
+  /* Status (text colour / tint background / solid fill) */
+  --c-severe: #a3161a;
+  --c-severe-bg: #fbeaea;
+  --c-severe-fill: #c8202a;
+  --c-warning: #a14306;
+  --c-warning-bg: #fdf0e4;
+  --c-warning-fill: #e06a10;
+  --c-watch: #7a5d00;
+  --c-watch-bg: #fcf5d7;
+  --c-watch-fill: #e3ad00;
+  --c-normal: #24672a;
+  --c-normal-bg: #e7f2e8;
+  --c-normal-fill: #3b8a42;
+  --c-unknown: #5c636b;
+  --c-unknown-bg: #eceff2;
+  --c-unknown-fill: #8a939d;
+  --c-info: #0b5cad;
+  --c-info-bg: #e5eef8;
+  --c-sim: #5a3d99;
+  --c-sim-bg: #f0ebf9;
+
+  /* Data-vis */
+  --c-observed: #3d6e9e;
+  --c-forecast: #9fbcd8;
+  --c-route: #0b5cad;
+  --c-route-alt: #6b7480;
+  --c-closed: #a3161a;
+
+  /* Shape and rhythm */
+  --radius: 3px;
+  --radius-lg: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --shadow-pop: 0 4px 14px rgb(20 24 29 / 0.18);
+  --rail-width: 248px;
+}

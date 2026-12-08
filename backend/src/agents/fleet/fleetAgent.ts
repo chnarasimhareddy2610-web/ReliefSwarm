@@ -63,7 +63,9 @@ export class FleetAgent {
         status: plan.unmet.some((u) => u.reason === 'no_vehicle') ? 'partial' : 'ok',
         summary:
           plan.trips.length === 0
-            ? 'No trips needed.'
+            ? plan.unmet.some((u) => u.reason === 'no_vehicle')
+              ? `No suitable vehicle free; ${plan.unmet.reduce((n, u) => n + u.quantity, 0).toLocaleString('en-IN')} units wait for the next one.`
+              : 'No trips needed.'
             : `${plan.trips.length} trips on ${new Set(plan.trips.map((t) => t.vehicle_id)).size} vehicles (${plan.solver.name}); ${saving}% less driving than nearest-neighbour dispatch.`,
         facts: [
           `Route cost ${Math.round(plan.solver.objective / 60)} min vs ${Math.round(plan.solver.baseline / 60)} min greedy baseline; solved in ${plan.solver.runtime_ms} ms.`,

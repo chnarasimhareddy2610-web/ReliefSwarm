@@ -4,6 +4,8 @@
 
 Built for Google Developers PromptWars · Problem Statement 02: *Autonomous Emergency Response & Supply Chain Logistics Swarm*.
 
+**Live demo:** https://reliefswarm.vercel.app · **Hosted OR-Tools solver:** https://reliefswarm-solver.vercel.app (health check; solving needs the shared token)
+
 ![Node](https://img.shields.io/badge/node-%E2%89%A522.18-339933) ![React](https://img.shields.io/badge/react-19-61dafb) ![OR-Tools](https://img.shields.io/badge/Google-OR--Tools-4285F4) ![Gemini](https://img.shields.io/badge/Google-Gemini-8E75B2) ![License](https://img.shields.io/badge/license-MIT-blue)
 
 ---

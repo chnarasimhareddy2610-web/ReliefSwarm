@@ -1,0 +1,12 @@
+﻿{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://reliefswarm-oh6i.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://reliefswarm-oh6i.onrender.com/health"
+    }
+  ]
+}
